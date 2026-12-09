@@ -21,10 +21,11 @@ This is an illustration, not a deployment. The protocol defines the default code
 The set-delegate operation checks that:
 
 1. the data is the selector and one address;
-2. the frame is in an atomic batch and the next frame is a `SENDER` frame to the sender;
-3. the transaction proves the account's secp256k1 signature.
+2. the transaction proves the account's secp256k1 signature.
 
 It then runs `SETSELFDELEGATE(delegate)`, which ends the frame. The delegate is not checked, except that it must not be zero, as with an EIP-7702 authorization. Afterwards the account's code is `0xef0101 || delegate` and its ECDSA key can no longer send transactions.
+
+The operation does not require a setup call. The sender should put the frame in an atomic batch with a following call to the account, so that a failed wallet setup undoes the delegation.
 
 ## What EVM code cannot express
 

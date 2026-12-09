@@ -37,14 +37,11 @@ abstract contract DefaultCode is FrameInstructions {
     // TXPARAM fields.
     uint256 constant TX_SENDER = 0x02;
     uint256 constant TX_SIG_HASH = 0x08;
-    uint256 constant TX_FRAME_COUNT = 0x09;
     uint256 constant TX_CURRENT_FRAME_INDEX = 0x0a;
 
     // FRAMEPARAM fields.
-    uint256 constant FRAME_RESOLVED_TARGET = 0x00;
     uint256 constant FRAME_MODE = 0x02;
     uint256 constant FRAME_ALLOWED_SCOPE = 0x06;
-    uint256 constant FRAME_ATOMIC_BATCH = 0x07;
 
     address constant SECP256K1_VERIFIER = address(0x81a1);
     bytes4 constant SET_DELEGATE_SELECTOR = 0xca5eb5e1; // setDelegate(address)
@@ -59,7 +56,7 @@ abstract contract DefaultCode is FrameInstructions {
         } else if (mode == PROOF) {
             revert(); // an account without code is not a verifier
         } else if (mode == SENDER && isSetDelegate()) {
-            setDelegate(frame);
+            setDelegate();
         }
         // SENDER and DEFAULT: succeed like a call to empty code.
     }
@@ -81,26 +78,19 @@ abstract contract DefaultCode is FrameInstructions {
         return bytes4(msg.data[:4]) == SET_DELEGATE_SELECTOR;
     }
 
-    function setDelegate(uint256 frame) private {
+    function setDelegate() private {
         // 1. frame.data is the selector and one address.
         if (msg.data.length != SET_DELEGATE_DATA_LENGTH) revert();
         uint256 word = uint256(bytes32(msg.data[4:36]));
         if (word >> 160 != 0) revert();
         address delegate = address(uint160(word));
 
-        // 2. The frame is in an atomic batch with a following call to the sender.
-        if (frameparam(frame, FRAME_ATOMIC_BATCH) == 0) revert();
-        uint256 next = frame + 1;
-        if (next >= txparam(TX_FRAME_COUNT)) revert();
-        if (frameparam(next, FRAME_MODE) != SENDER) revert();
-        if (frameparam(next, FRAME_RESOLVED_TARGET) != txparam(TX_SENDER)) revert();
-
-        // 3. The account's ECDSA key signed the transaction.
+        // 2. The account's ECDSA key signed the transaction.
         if (!hasSenderClaim()) revert();
 
-        // 4. State gas for a new account is charged by the protocol.
+        // 3. State gas for a new account is charged by the protocol.
 
-        // 5. Set the code to 0xef0101 || delegate. This ends the frame.
+        // 4. Set the code to 0xef0101 || delegate. This ends the frame.
         setselfdelegate(delegate);
     }
 

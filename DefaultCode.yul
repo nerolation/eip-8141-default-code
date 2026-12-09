@@ -22,7 +22,7 @@ object "DefaultCode" {
                 revert(0, 0)                           // an account without code is not a verifier
             }
             case 2 {                                   // SENDER
-                if isSetDelegate() { setDelegate(index) }
+                if isSetDelegate() { setDelegate() }
             }
             // SENDER and DEFAULT: succeed like a call to empty code.
             stop()
@@ -44,25 +44,18 @@ object "DefaultCode" {
                 yes := eq(shr(224, calldataload(0)), 0xca5eb5e1)      // SET_DELEGATE_SELECTOR
             }
 
-            function setDelegate(frame) {
+            function setDelegate() {
                 // 1. frame.data is the selector and one address.
                 if iszero(eq(calldatasize(), 36)) { revert(0, 0) }    // SET_DELEGATE_DATA_LENGTH
                 let delegate := calldataload(4)
                 if shr(160, delegate) { revert(0, 0) }
 
-                // 2. The frame is in an atomic batch with a following call to the sender.
-                if iszero(frameparam(frame, 0x07)) { revert(0, 0) }   // FRAMEPARAM_ATOMIC_BATCH
-                let next := add(frame, 1)
-                if iszero(lt(next, txparam(0x09))) { revert(0, 0) }   // TXPARAM_FRAME_COUNT
-                if iszero(eq(frameparam(next, 0x02), 2)) { revert(0, 0) }              // SENDER
-                if iszero(eq(frameparam(next, 0x00), txparam(0x02))) { revert(0, 0) }  // resolved target
-
-                // 3. The account's ECDSA key signed the transaction.
+                // 2. The account's ECDSA key signed the transaction.
                 if iszero(hasSenderClaim()) { revert(0, 0) }
 
-                // 4. State gas for a new account is charged by the protocol.
+                // 3. State gas for a new account is charged by the protocol.
 
-                // 5. SETSELFDELEGATE sets the account's code to 0xef0101 || delegate
+                // 4. SETSELFDELEGATE sets the account's code to 0xef0101 || delegate
                 //    and ends the frame, like RETURN with no data. It halts on a zero
                 //    delegate and does not check the delegate otherwise.
                 setselfdelegate(delegate)
