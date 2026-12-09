@@ -60,44 +60,20 @@ object "DefaultCode" {
                 // 3. The account's ECDSA key signed the transaction.
                 if iszero(hasSenderClaim()) { revert(0, 0) }
 
-                // 4. Reading the delegate's code charges its warm or cold access.
-                let size := extcodesize(delegate)
+                // 4. State gas for the new indicator is charged by the protocol.
 
-                // 5. The delegate holds regular code.
-                //    Not expressible here: "created in the current transaction".
-                if isPrecompileOrVerifier(delegate) { revert(0, 0) }
-                if iszero(size) { revert(0, 0) }
-                if isDelegation(delegate, size) { revert(0, 0) }
+                // 5. SETSELFDELEGATE charges the delegate's access, halts unless the
+                //    delegate holds regular code, and records 0xef0101 || delegate
+                //    as the account's pending code.
+                setselfdelegate(delegate)
 
-                // 6. State gas for the new indicator is charged by the protocol.
-
-                // 7. Record 0xef0101 || delegate as the account's pending code.
-                if iszero(setselfdelegate(delegate)) { revert(0, 0) }
-
-                // 8. End the frame, with no return data and no logs.
+                // 6. End the frame, with no return data and no logs.
                 stop()
             }
 
             // The claim (SECP256K1_VERIFIER, this account, signature hash).
             function hasSenderClaim() -> yes {
                 yes := hasclaim(0x81a1, address(), txparam(0x08))     // TXPARAM_SIG_HASH
-            }
-
-            // Precompiles depend on the fork: 0x01..0x11 and 0x100 here.
-            // Protocol verifiers are 0x81a1..0x81a3, provisional in EIP-8141.
-            function isPrecompileOrVerifier(a) -> yes {
-                yes := or(
-                    or(and(gt(a, 0), lt(a, 0x12)), eq(a, 0x100)),
-                    and(gt(a, 0x81a0), lt(a, 0x81a4))
-                )
-            }
-
-            // A delegation indicator is 23 bytes and starts with 0xef0100 or 0xef0101.
-            function isDelegation(a, size) -> yes {
-                if iszero(eq(size, 23)) { leave }
-                extcodecopy(a, 0, 0, 3)
-                let prefix := shr(232, mload(0))
-                yes := or(eq(prefix, 0xef0100), eq(prefix, 0xef0101))
             }
 
             // New instructions. The first argument is the top of the stack.
@@ -113,9 +89,8 @@ object "DefaultCode" {
             function approve(offset, length, scope) {
                 verbatim_3i_0o(hex"aa", offset, length, scope)          // APPROVE
             }
-            function setselfdelegate(delegate) -> success {
-                // EIP-7851 has no opcode number yet; 0xa7 is proposed.
-                success := verbatim_1i_1o(hex"a7", delegate)            // SETSELFDELEGATE
+            function setselfdelegate(delegate) {
+                verbatim_1i_0o(hex"a7", delegate)                       // SETSELFDELEGATE
             }
         }
     }
