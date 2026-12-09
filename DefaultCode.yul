@@ -60,15 +60,12 @@ object "DefaultCode" {
                 // 3. The account's ECDSA key signed the transaction.
                 if iszero(hasSenderClaim()) { revert(0, 0) }
 
-                // 4. State gas for the new indicator is charged by the protocol.
+                // 4. State gas for a new account is charged by the protocol.
 
-                // 5. SETSELFDELEGATE charges the delegate's access, halts unless the
-                //    delegate holds regular code, and records 0xef0101 || delegate
-                //    as the account's pending code.
+                // 5. SETSELFDELEGATE sets the account's code to 0xef0101 || delegate
+                //    and ends the frame, like RETURN with no data. It halts on a zero
+                //    delegate and does not check the delegate otherwise.
                 setselfdelegate(delegate)
-
-                // 6. End the frame, with no return data and no logs.
-                stop()
             }
 
             // The claim (SECP256K1_VERIFIER, this account, signature hash).

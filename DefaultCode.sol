@@ -21,8 +21,8 @@ abstract contract FrameInstructions {
     /// APPROVE (0xaa): approve with the given scope. Ends the frame.
     function approve(uint256 scope) internal virtual;
 
-    /// SETSELFDELEGATE (0xa7): record 0xef0101 || delegate as this account's pending code.
-    /// Charges the delegate's access and halts unless the delegate holds regular code.
+    /// SETSELFDELEGATE (0xa7): set this account's code to 0xef0101 || delegate.
+    /// Ends the frame. Halts on a zero delegate; the delegate is not checked otherwise.
     function setselfdelegate(address delegate) internal virtual;
 }
 
@@ -98,12 +98,10 @@ abstract contract DefaultCode is FrameInstructions {
         // 3. The account's ECDSA key signed the transaction.
         if (!hasSenderClaim()) revert();
 
-        // 4. State gas for the new indicator is charged by the protocol.
+        // 4. State gas for a new account is charged by the protocol.
 
-        // 5. Record 0xef0101 || delegate. The instruction refuses a bad delegate.
+        // 5. Set the code to 0xef0101 || delegate. This ends the frame.
         setselfdelegate(delegate);
-
-        // 6. The frame ends, with no return data and no logs.
     }
 
     /// The claim (SECP256K1_VERIFIER, this account, signature hash).
