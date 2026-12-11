@@ -3,11 +3,12 @@ pragma solidity >=0.8.24;
 
 // The EIP-8141 default code, with the set-delegate operation, written in Solidity.
 //
-// Solidity cannot emit the new instructions, so they are declared without a body
+// Solidity cannot emit the new instructions or make the protocol's write, so they
+// are declared without a body
 // and the contracts are abstract. This file is for reading. DefaultCode.yul is the
 // same logic with the instructions as raw bytes, and it compiles to bytecode.
 
-/// The new instructions of EIP-8141 and EIP-7851.
+/// The new instructions of EIP-8141, and the write the protocol makes.
 abstract contract FrameInstructions {
     /// TXPARAM (0xb0): a field of the transaction.
     function txparam(uint256 param) internal view virtual returns (uint256);
@@ -21,9 +22,10 @@ abstract contract FrameInstructions {
     /// APPROVE (0xaa): approve with the given scope. Ends the frame.
     function approve(uint256 scope) internal virtual;
 
-    /// SETSELFDELEGATE (0xa7): set this account's code to 0xef0101 || delegate.
-    /// Ends the frame. Halts on a zero delegate; the delegate is not checked otherwise.
-    function setselfdelegate(address delegate) internal virtual;
+    /// Not an instruction: the protocol sets this account's code to
+    /// 0xef0101 || delegate and ends the frame. It charges SETSELFDELEGATE_WRITE_GAS
+    /// and the state gas of the indicator. The delegate is not checked.
+    function writeDelegation(address delegate) internal virtual;
 }
 
 /// What the protocol runs as the top-level call of a frame whose resolved target
@@ -45,7 +47,7 @@ abstract contract DefaultCode is FrameInstructions {
 
     address constant SECP256K1_VERIFIER = address(0x81a1);
     bytes4 constant SET_DELEGATE_SELECTOR = 0xca5eb5e1; // setDelegate(address)
-    uint256 constant SET_DELEGATE_DATA_LENGTH = 36;
+    uint256 constant SET_DELEGATE_DATA_LENGTH = 24;
 
     fallback() external payable {
         uint256 frame = txparam(TX_CURRENT_FRAME_INDEX);
@@ -79,19 +81,19 @@ abstract contract DefaultCode is FrameInstructions {
     }
 
     function setDelegate() private {
-        // 1. frame.data is the selector and one address.
+        // 1. frame.data is the selector and a 20-byte address, not zero.
         if (msg.data.length != SET_DELEGATE_DATA_LENGTH) revert();
-        uint256 word = uint256(bytes32(msg.data[4:36]));
-        if (word >> 160 != 0) revert();
-        address delegate = address(uint160(word));
+        address delegate = address(bytes20(msg.data[4:24]));
+        if (delegate == address(0)) revert();
 
         // 2. The account's ECDSA key signed the transaction.
         if (!hasSenderClaim()) revert();
 
-        // 3. State gas for a new account is charged by the protocol.
+        // 3. State gas for a new account and
+        // 4. the write gas and state gas of the indicator are charged by the protocol.
 
-        // 4. Set the code to 0xef0101 || delegate. This ends the frame.
-        setselfdelegate(delegate);
+        // 5. Set the code to 0xef0101 || delegate. This ends the frame.
+        writeDelegation(delegate);
     }
 
     /// The claim (SECP256K1_VERIFIER, this account, signature hash).

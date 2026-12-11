@@ -45,20 +45,20 @@ object "DefaultCode" {
             }
 
             function setDelegate() {
-                // 1. frame.data is the selector and one address.
-                if iszero(eq(calldatasize(), 36)) { revert(0, 0) }    // SET_DELEGATE_DATA_LENGTH
-                let delegate := calldataload(4)
-                if shr(160, delegate) { revert(0, 0) }
+                // 1. frame.data is the selector and a 20-byte address, not zero.
+                if iszero(eq(calldatasize(), 24)) { revert(0, 0) }    // SET_DELEGATE_DATA_LENGTH
+                let delegate := shr(96, calldataload(4))
+                if iszero(delegate) { revert(0, 0) }
 
                 // 2. The account's ECDSA key signed the transaction.
                 if iszero(hasSenderClaim()) { revert(0, 0) }
 
-                // 3. State gas for a new account is charged by the protocol.
+                // 3. State gas for a new account and
+                // 4. the write gas and state gas of the indicator are charged by the protocol.
 
-                // 4. SETSELFDELEGATE sets the account's code to 0xef0101 || delegate
-                //    and ends the frame, like RETURN with no data. It halts on a zero
-                //    delegate and does not check the delegate otherwise.
-                setselfdelegate(delegate)
+                // 5. The protocol sets the account's code to 0xef0101 || delegate.
+                //    The frame ends successfully. The delegate is not checked otherwise.
+                writeDelegation(delegate)
             }
 
             // The claim (SECP256K1_VERIFIER, this account, signature hash).
@@ -79,8 +79,12 @@ object "DefaultCode" {
             function approve(offset, length, scope) {
                 verbatim_3i_0o(hex"aa", offset, length, scope)          // APPROVE
             }
-            function setselfdelegate(delegate) {
-                verbatim_1i_0o(hex"a7", delegate)                       // SETSELFDELEGATE
+
+            // Not an instruction: the protocol makes this write itself. SETSELFDELEGATE
+            // (0xa7) stands in so that the file compiles. The real instruction halts on
+            // an account without code and writes only when the frame has ended.
+            function writeDelegation(delegate) {
+                verbatim_1i_0o(hex"a7", delegate)
             }
         }
     }
